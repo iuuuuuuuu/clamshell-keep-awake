@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var refreshTimer: Timer?
     private var busy = false
     private var terminationInProgress = false
+    private var lastSleepDisabled: Bool?
+    private var healing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ProcessInfo.processInfo.disableAutomaticTermination("不眠盒需要常驻菜单栏")
@@ -79,7 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateStatusIcon() {
         guard let button = statusItem?.button else { return }
-        let enabled = currentSleepDisabled() == true
+        let current = currentSleepDisabled()
+        if let current {
+            lastSleepDisabled = current
+        }
+        let enabled = lastSleepDisabled == true
         let symbolName = enabled ? "bolt.fill" : "laptopcomputer"
         let description = enabled ? "不眠盒已开启" : "不眠盒已关闭"
         if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: description) {
@@ -88,6 +94,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         button.contentTintColor = enabled ? NSColor.systemOrange : nil
         button.toolTip = enabled ? "不眠盒：盒盖不休眠已开启" : "不眠盒：盒盖不休眠已关闭"
+
+        // If this app turned the switch on, macOS or another tool resetting
+        // SleepDisabled should not silently turn our state off.
+        if current == false,
+           UserDefaults.standard.bool(forKey: "EnabledByApp"),
+           !busy,
+           !healing,
+           hasSudoersRule() {
+            healing = true
+            setSleepDisabled(true) { [weak self] ok, _ in
+                self?.healing = false
+                if ok {
+                    self?.updateStatusIcon()
+                }
+            }
+        }
     }
 
     private func rebuildMenu() {
@@ -151,9 +173,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.busy = false
             if ok {
-                self.updateStatusIcon()
                 if let actual = self.currentSleepDisabled(), actual == targetDisabled {
                     UserDefaults.standard.set(targetDisabled, forKey: "EnabledByApp")
+                    self.updateStatusIcon()
                 } else {
                     self.showError(
                         title: "设置未生效",
