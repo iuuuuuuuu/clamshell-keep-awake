@@ -34,6 +34,8 @@ fi
 
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp "$ROOT/Resources/install-sudoers.sh" "$APP/Contents/Resources/install-sudoers.sh"
+chmod +x "$APP/Contents/Resources/install-sudoers.sh"
 chmod +x "$APP/Contents/MacOS/ClamshellKeepAwake"
 
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true

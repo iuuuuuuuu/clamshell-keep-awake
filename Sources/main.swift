@@ -99,6 +99,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         status.isEnabled = false
         menu.addItem(status)
 
+        let authText = hasSudoersRule() ? "免密授权：已安装" : "免密授权：首次切换时安装"
+        let auth = NSMenuItem(title: authText, action: nil, keyEquivalent: "")
+        auth.isEnabled = false
+        menu.addItem(auth)
+
         menu.addItem(.separator())
 
         let note = NSMenuItem(title: "开启后合盖不睡，会增加耗电和发热", action: nil, keyEquivalent: "")
@@ -206,33 +211,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private func runPmsetWithSudo(_ value: String) -> (Bool, String?) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
+        process.arguments = ["-n", "/usr/bin/pmset", "-a", "disablesleep", value]
+        let out = Pipe()
+        let err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let outData = out.fileHandleForReading.readDataToEndOfFile()
+            let errData = err.fileHandleForReading.readDataToEndOfFile()
+            let stdout = String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let stderr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let message = [stderr, stdout].filter { !$0.isEmpty }.joined(separator: "\n")
+            return (process.terminationStatus == 0, message.isEmpty ? nil : message)
+        } catch {
+            return (false, error.localizedDescription)
+        }
+    }
+
+    private func installSudoers() -> (Bool, String?) {
+        guard let helperPath = Bundle.main.path(forResource: "install-sudoers", ofType: "sh") else {
+            return (false, "找不到安装脚本 install-sudoers.sh")
+        }
+        let escapedPath = helperPath
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let escapedUser = NSUserName()
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let script = """
+        set helperPath to "\(escapedPath)"
+        set accountName to "\(escapedUser)"
+        do shell script "/bin/zsh " & quoted form of helperPath & " " & quoted form of accountName with administrator privileges
+        """
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", script]
+        let out = Pipe()
+        let err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let outData = out.fileHandleForReading.readDataToEndOfFile()
+            let errData = err.fileHandleForReading.readDataToEndOfFile()
+            let stdout = String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let stderr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let message = [stderr, stdout].filter { !$0.isEmpty }.joined(separator: "\n")
+            return (process.terminationStatus == 0, message.isEmpty ? nil : message)
+        } catch {
+            return (false, error.localizedDescription)
+        }
+    }
+
+    private func hasSudoersRule() -> Bool {
+        FileManager.default.fileExists(atPath: "/etc/sudoers.d/bumianhe-pmset")
+    }
+
     private func setSleepDisabled(_ disabled: Bool, completion: @escaping (Bool, String?) -> Void) {
         let value = disabled ? "1" : "0"
-        let script = "do shell script \"/usr/bin/pmset -a disablesleep \(value)\" with administrator privileges"
-
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", script]
-            let out = Pipe()
-            let err = Pipe()
-            process.standardOutput = out
-            process.standardError = err
-            do {
-                try process.run()
-                process.waitUntilExit()
-                let outData = out.fileHandleForReading.readDataToEndOfFile()
-                let errData = err.fileHandleForReading.readDataToEndOfFile()
-                let stdout = String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let stderr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let message = [stderr, stdout].filter { !$0.isEmpty }.joined(separator: "\n")
-                DispatchQueue.main.async {
-                    completion(process.terminationStatus == 0, message.isEmpty ? nil : message)
+            var result = self.runPmsetWithSudo(value)
+            if !result.0 {
+                // First use: ask for admin once, install a narrow sudoers rule,
+                // then every later toggle runs `sudo -n` without a prompt.
+                let install = self.installSudoers()
+                if install.0 {
+                    result = self.runPmsetWithSudo(value)
+                } else {
+                    result = (false, install.1 ?? result.1)
                 }
-            } catch {
-                DispatchQueue.main.async {
-                    completion(false, error.localizedDescription)
-                }
+            }
+            DispatchQueue.main.async {
+                completion(result.0, result.1)
             }
         }
     }

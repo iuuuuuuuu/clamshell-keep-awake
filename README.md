@@ -15,7 +15,7 @@
   - `开启盒盖不休眠`：对电池和电源都设置 `SleepDisabled = 1`。
   - `关闭并恢复睡眠`：设置 `SleepDisabled = 0`。
   - `退出应用（自动恢复睡眠）`：退出前自动尝试恢复睡眠设置。
-- 每次切换会弹出 macOS 管理员授权框，这是修改 `pmset` 所必需的；授权由系统处理，应用不会保存密码。
+- 首次切换会弹出一次 macOS 管理员授权框；应用会写入一条只允许 `pmset -a disablesleep 0/1` 的 sudoers 规则（`/etc/sudoers.d/bumianhe-pmset`），之后切换不再需要授权。要撤销：`sudo rm /etc/sudoers.d/bumianhe-pmset`。
 
 ## 注意
 
