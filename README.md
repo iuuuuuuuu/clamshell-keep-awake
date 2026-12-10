@@ -28,7 +28,7 @@ pmset -g | grep SleepDisabled
 ## 系统要求
 
 - macOS 13 或更新版本
-- Apple Silicon / Intel Mac 均可；release 中的 DMG 为当前机器构建的 arm64 版本
+- Release 中的 DMG 为 universal（arm64 + x86_64）
 
 ## 构建
 
