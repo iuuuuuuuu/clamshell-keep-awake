@@ -6,7 +6,7 @@
 
 ## 下载安装
 
-到 [Releases](https://github.com/iuuuuuuuu/clamshell-keep-awake/releases) 下载 `不眠盒.dmg`，打开后把 App 拖进 `Applications`。
+到 [Releases](https://github.com/iuuuuuuuu/clamshell-keep-awake/releases) 下载 `ClamshellKeepAwake-1.1.0.dmg`，打开后把 App 拖进 `Applications`。
 
 ## 使用
 
