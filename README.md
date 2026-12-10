@@ -30,6 +30,14 @@ pmset -g | grep SleepDisabled
 - macOS 13 或更新版本
 - Release 中的 DMG 为 universal（arm64 + x86_64）
 
+## 首次打开
+
+本项目使用本地 ad-hoc 签名，未做 Apple notarization。若 macOS 提示无法验证开发者，请在 Finder 中右键 `ClamshellKeepAwake.app` → `打开`，或执行：
+
+```bash
+xattr -dr com.apple.quarantine /Applications/ClamshellKeepAwake.app
+```
+
 ## 构建
 
 需要 Xcode Command Line Tools：
