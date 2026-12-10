@@ -1,10 +1,12 @@
-# 盒盖不休眠
+# 不眠盒
+
+> ClamshellKeepAwake · 盒盖不休眠
 
 一个 macOS 菜单栏小工具：通过 `pmset -a disablesleep` 让 MacBook 在合盖时也不进入睡眠。
 
 ## 下载安装
 
-到 [Releases](https://github.com/iuuuuuuuu/clamshell-keep-awake/releases) 下载 `ClamshellKeepAwake.dmg`，打开后把 App 拖进 `Applications`。
+到 [Releases](https://github.com/iuuuuuuuu/clamshell-keep-awake/releases) 下载 `不眠盒.dmg`，打开后把 App 拖进 `Applications`。
 
 ## 使用
 
@@ -32,10 +34,10 @@ pmset -g | grep SleepDisabled
 
 ## 首次打开
 
-本项目使用本地 ad-hoc 签名，未做 Apple notarization。若 macOS 提示无法验证开发者，请在 Finder 中右键 `ClamshellKeepAwake.app` → `打开`，或执行：
+本项目使用本地 ad-hoc 签名，未做 Apple notarization。若 macOS 提示无法验证开发者，请在 Finder 中右键 `不眠盒.app` → `打开`，或执行：
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/ClamshellKeepAwake.app
+xattr -dr com.apple.quarantine /Applications/不眠盒.app
 ```
 
 ## 构建
@@ -46,10 +48,10 @@ xattr -dr com.apple.quarantine /Applications/ClamshellKeepAwake.app
 ./build.sh
 ```
 
-产物：`dist/ClamshellKeepAwake.app`
+产物：`dist/不眠盒.app`
 
 打包 DMG：
 
 ```bash
-hdiutil create -volname "ClamshellKeepAwake" -srcfolder dist/ClamshellKeepAwake.app -ov -format UDZO dist/ClamshellKeepAwake.dmg
+hdiutil create -volname "不眠盒" -srcfolder dist/不眠盒.app -ov -format UDZO dist/不眠盒.dmg
 ```

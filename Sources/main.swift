@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if let button = statusItem.button {
             button.imagePosition = .imageOnly
-            button.toolTip = "盒盖不休眠"
+            button.toolTip = "不眠盒 · 盒盖不休眠"
         }
 
         updateStatusIcon()
@@ -57,17 +57,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem?.button else { return }
         let enabled = currentSleepDisabled() == true
         let symbolName = enabled ? "bolt.fill" : "laptopcomputer"
-        let description = enabled ? "盒盖不休眠已开启" : "盒盖不休眠已关闭"
+        let description = enabled ? "不眠盒已开启" : "不眠盒已关闭"
         if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: description) {
             image.isTemplate = true
             button.image = image
         }
         button.contentTintColor = enabled ? NSColor.systemOrange : nil
-        button.toolTip = enabled ? "盒盖不休眠：已开启" : "盒盖不休眠：已关闭"
+        button.toolTip = enabled ? "不眠盒：盒盖不休眠已开启" : "不眠盒：盒盖不休眠已关闭"
     }
 
     private func rebuildMenu() {
         menu.removeAllItems()
+
+        let header = NSMenuItem(title: "不眠盒 · 盒盖不休眠", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(.separator())
 
         let enabled = currentSleepDisabled()
         let isOn = enabled == true
