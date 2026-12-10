@@ -2,6 +2,10 @@
 
 一个 macOS 菜单栏小工具：通过 `pmset -a disablesleep` 让 MacBook 在合盖时也不进入睡眠。
 
+## 下载安装
+
+到 [Releases](https://github.com/iuuuuuuuu/clamshell-keep-awake/releases) 下载 `ClamshellKeepAwake.dmg`，打开后把 App 拖进 `Applications`。
+
 ## 使用
 
 - 打开应用后，菜单栏会出现笔记本图标。
