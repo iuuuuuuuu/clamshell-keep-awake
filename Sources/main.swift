@@ -1,0 +1,237 @@
+import AppKit
+import Foundation
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var statusItem: NSStatusItem!
+    private let menu = NSMenu()
+    private var refreshTimer: Timer?
+    private var busy = false
+    private var terminationInProgress = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.menu = menu
+        menu.delegate = self
+        menu.autoenablesItems = false
+
+        if let button = statusItem.button {
+            button.imagePosition = .imageOnly
+            button.toolTip = "盒盖不休眠"
+        }
+
+        updateStatusIcon()
+        refreshTimer = Timer.scheduledTimer(timeInterval: 3.0, target: self, selector: #selector(refreshStatus), userInfo: nil, repeats: true)
+        if let refreshTimer {
+            RunLoop.main.add(refreshTimer, forMode: .common)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        refreshTimer?.invalidate()
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuildMenu()
+    }
+
+    @objc private func refreshStatus() {
+        updateStatusIcon()
+    }
+
+    private func currentSleepDisabled() -> Bool? {
+        guard let output = runProcess("/usr/bin/pmset", ["-g"]) else {
+            return nil
+        }
+        for line in output.split(separator: "\n") {
+            let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            if parts.count >= 2, parts[0] == "SleepDisabled" {
+                return parts[1] == "1"
+            }
+        }
+        return nil
+    }
+
+    private func updateStatusIcon() {
+        guard let button = statusItem?.button else { return }
+        let enabled = currentSleepDisabled() == true
+        let symbolName = enabled ? "bolt.fill" : "laptopcomputer"
+        let description = enabled ? "盒盖不休眠已开启" : "盒盖不休眠已关闭"
+        if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: description) {
+            image.isTemplate = true
+            button.image = image
+        }
+        button.contentTintColor = enabled ? NSColor.systemOrange : nil
+        button.toolTip = enabled ? "盒盖不休眠：已开启" : "盒盖不休眠：已关闭"
+    }
+
+    private func rebuildMenu() {
+        menu.removeAllItems()
+
+        let enabled = currentSleepDisabled()
+        let isOn = enabled == true
+
+        let toggle = NSMenuItem(
+            title: isOn ? "关闭并恢复睡眠" : "开启盒盖不休眠",
+            action: #selector(toggleSleep(_:)),
+            keyEquivalent: "t"
+        )
+        toggle.target = self
+        toggle.state = isOn ? .on : .off
+        toggle.isEnabled = !busy
+        menu.addItem(toggle)
+
+        let statusText: String
+        if let enabled {
+            statusText = "当前 SleepDisabled = \(enabled ? "1" : "0")"
+        } else {
+            statusText = "无法读取当前睡眠设置"
+        }
+        let status = NSMenuItem(title: statusText, action: nil, keyEquivalent: "")
+        status.isEnabled = false
+        menu.addItem(status)
+
+        menu.addItem(.separator())
+
+        let note = NSMenuItem(title: "开启后合盖不睡，会增加耗电和发热", action: nil, keyEquivalent: "")
+        note.isEnabled = false
+        menu.addItem(note)
+
+        let quit = NSMenuItem(title: "退出应用（自动恢复睡眠）", action: #selector(quitApp(_:)), keyEquivalent: "q")
+        quit.target = self
+        quit.isEnabled = !busy
+        menu.addItem(quit)
+    }
+
+    @objc private func toggleSleep(_ sender: Any?) {
+        guard !busy else { return }
+        guard let currentlyDisabled = currentSleepDisabled() else {
+            showError(title: "读取失败", message: "暂时无法读取 pmset 的 SleepDisabled 状态，请稍后重试。")
+            return
+        }
+
+        let targetDisabled = !currentlyDisabled
+        busy = true
+        setSleepDisabled(targetDisabled) { [weak self] ok, message in
+            guard let self else { return }
+            self.busy = false
+            if ok {
+                self.updateStatusIcon()
+                if let actual = self.currentSleepDisabled(), actual == targetDisabled {
+                    UserDefaults.standard.set(targetDisabled, forKey: "EnabledByApp")
+                } else {
+                    self.showError(
+                        title: "设置未生效",
+                        message: "pmset 已执行，但读取到的 SleepDisabled 仍不是期望值，请重试。"
+                    )
+                }
+            } else {
+                self.showError(
+                    title: currentlyDisabled ? "关闭失败" : "开启失败",
+                    message: message ?? "pmset 执行失败，请重试。"
+                )
+            }
+        }
+    }
+
+    @objc private func quitApp(_ sender: Any?) {
+        NSApp.terminate(nil)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let appEnabled = UserDefaults.standard.bool(forKey: "EnabledByApp")
+        guard appEnabled, !terminationInProgress else {
+            return .terminateNow
+        }
+
+        terminationInProgress = true
+        setSleepDisabled(false) { [weak self] ok, message in
+            guard let self else { return }
+            self.terminationInProgress = false
+            if ok {
+                UserDefaults.standard.set(false, forKey: "EnabledByApp")
+                NSApp.reply(toApplicationShouldTerminate: true)
+                return
+            }
+
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "无法恢复睡眠设置"
+            alert.informativeText = (message ?? "pmset 执行失败。") + "\n\n建议先取消退出，检查管理员授权后再退出，否则合盖可能继续不睡。"
+            alert.addButton(withTitle: "取消退出")
+            alert.addButton(withTitle: "仍然退出")
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertSecondButtonReturn {
+                NSApp.reply(toApplicationShouldTerminate: true)
+            } else {
+                NSApp.reply(toApplicationShouldTerminate: false)
+            }
+        }
+        return .terminateLater
+    }
+
+    private func showError(title: String, message: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "好")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
+    private func runProcess(_ path: String, _ arguments: [String]) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let out = Pipe()
+        let err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        do {
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return nil }
+            return String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
+        } catch {
+            return nil
+        }
+    }
+
+    private func setSleepDisabled(_ disabled: Bool, completion: @escaping (Bool, String?) -> Void) {
+        let value = disabled ? "1" : "0"
+        let script = "do shell script \"/usr/bin/pmset -a disablesleep \(value)\" with administrator privileges"
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            process.arguments = ["-e", script]
+            let out = Pipe()
+            let err = Pipe()
+            process.standardOutput = out
+            process.standardError = err
+            do {
+                try process.run()
+                process.waitUntilExit()
+                let outData = out.fileHandleForReading.readDataToEndOfFile()
+                let errData = err.fileHandleForReading.readDataToEndOfFile()
+                let stdout = String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let stderr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let message = [stderr, stdout].filter { !$0.isEmpty }.joined(separator: "\n")
+                DispatchQueue.main.async {
+                    completion(process.terminationStatus == 0, message.isEmpty ? nil : message)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    completion(false, error.localizedDescription)
+                }
+            }
+        }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
