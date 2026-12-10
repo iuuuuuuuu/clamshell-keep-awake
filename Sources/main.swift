@@ -14,9 +14,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.setActivationPolicy(.accessory)
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.autosaveName = "BumianheStatusItem"
+        statusItem.behavior = []
+        statusItem.isVisible = true
         statusItem.menu = menu
         menu.delegate = self
         menu.autoenablesItems = false
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(workspaceDidWake(_:)),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
 
         if let button = statusItem.button {
             button.imagePosition = .imageOnly
@@ -34,11 +43,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshTimer?.invalidate()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        statusItem?.isVisible = true
+        updateStatusIcon()
+        return false
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         rebuildMenu()
     }
 
     @objc private func refreshStatus() {
+        statusItem?.isVisible = true
+        updateStatusIcon()
+    }
+
+    @objc private func workspaceDidWake(_ notification: Notification) {
+        // macOS can hide menu bar extras while the display sleeps; bring ours back on wake.
+        statusItem?.isVisible = true
         updateStatusIcon()
     }
 
